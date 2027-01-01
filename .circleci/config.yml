@@ -1,4 +1,6 @@
 version: 2.1
+orbs:
+  lucos: lucos/deploy@0
 
 jobs:
   test:
@@ -12,6 +14,12 @@ jobs:
 
 workflows:
   version: 2
-  test:
+  test-release:
     jobs:
       - test
+      - lucos/release-go:
+          requires:
+            - test
+          filters:
+            branches:
+              only: main
