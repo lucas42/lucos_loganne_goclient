@@ -1,0 +1,17 @@
+version: 2.1
+
+jobs:
+  test:
+    docker:
+      - image: golang:1.27
+    steps:
+      - checkout
+      - run:
+          name: Run tests
+          command: go test ./...
+
+workflows:
+  version: 2
+  test:
+    jobs:
+      - test
