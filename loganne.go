@@ -41,11 +41,15 @@ type Event struct {
 
 // Client sends events to Loganne.
 type Client struct {
-	system    string
-	endpoint  string
-	lookupKey func() (string, error)
-	http      *http.Client
+	system   string
+	endpoint string
+	key      func() string // a function, so that printing can't reach the key
+	http     *http.Client
 }
+
+// String and GoString keep the key out of anything which prints a Client.
+func (Client) String() string   { return "loganne.Client" }
+func (Client) GoString() string { return "loganne.Client" }
 
 // NewFromEnv returns a client configured by the SYSTEM, LOGANNE_ENDPOINT and
 // KEY_LUCOS_LOGANNE environment variables.  It returns an error naming the
@@ -57,27 +61,16 @@ func NewFromEnv() (*Client, error) {
 		}
 	}
 	key := env("KEY_LUCOS_LOGANNE")
-	return NewWithKeyLookup(func() (string, error) { return key, nil }), nil
-}
-
-// NewWithKeyLookup is only for lucos_creds, which holds its own key and has to
-// run without one.  Every other system should use NewFromEnv.
-//
-// It calls lookupKey for every event, so that a replaced key is picked up.  It
-// never fails: if there's no key, or SYSTEM or LOGANNE_ENDPOINT isn't set, Send
-// returns an error and sends nothing.  Errors from lookupKey are logged, so they
-// mustn't include the key or anything else secret.
-func NewWithKeyLookup(lookupKey func() (string, error)) *Client {
 	return &Client{
-		system:    env("SYSTEM"),
-		endpoint:  env("LOGANNE_ENDPOINT"),
-		lookupKey: lookupKey,
+		system:   env("SYSTEM"),
+		endpoint: env("LOGANNE_ENDPOINT"),
+		key:      func() string { return key },
 		http: &http.Client{
 			Timeout: 5 * time.Second,
 			// A redirect isn't followed, so the key only goes to the configured endpoint
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
-	}
+	}, nil
 }
 
 // Surrounding whitespace isn't valid in a header
@@ -105,21 +98,6 @@ func (c *Client) send(event Event) error {
 	default:
 		return fmt.Errorf("unknown level %q", event.Level)
 	}
-	if c.system == "" {
-		return errors.New("SYSTEM environment variable not set")
-	}
-	if c.endpoint == "" {
-		return errors.New("LOGANNE_ENDPOINT environment variable not set")
-	}
-	key, err := c.lookupKey()
-	if err != nil {
-		return fmt.Errorf("could not look up the key: %w", err)
-	}
-	key = strings.TrimSpace(key)
-	if key == "" {
-		return errors.New("there's no key for Loganne")
-	}
-
 	fields := map[string]any{}
 	for name, value := range event.Extra {
 		switch name {
@@ -148,7 +126,7 @@ func (c *Client) send(event Event) error {
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("User-Agent", c.system)
-	request.Header.Set("Authorization", "Bearer "+key)
+	request.Header.Set("Authorization", "Bearer "+c.key())
 	response, err := c.http.Do(request)
 	if err != nil {
 		return err

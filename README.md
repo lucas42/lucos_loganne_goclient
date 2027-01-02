@@ -30,8 +30,6 @@ client.Send(loganne.Event{
 * `LOGANNE_ENDPOINT` - the full URL of lucos_loganne's `/events` endpoint
 * `KEY_LUCOS_LOGANNE` - the key for lucos_loganne, as provided by lucos_creds
 
-`NewWithKeyLookup` is only for lucos_creds, which holds its own key.
-
 ## Testing
 
     go test ./...

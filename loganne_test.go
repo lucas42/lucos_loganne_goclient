@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -195,49 +196,18 @@ func TestKeyIsNeverLoggedWhenItCannotBeSent(t *testing.T) {
 	}
 }
 
-func TestKeyIsLookedUpForEveryEvent(t *testing.T) {
-	requests := server(t, http.StatusAccepted)
-	t.Setenv("KEY_LUCOS_LOGANNE", "")
-	keys := []string{"first\n", "second"}
-	calls := 0
-	client := NewWithKeyLookup(func() (string, error) {
-		calls++
-		return keys[calls-1], nil
-	})
-	client.Send(event)
-	client.Send(event)
-	got := requests()
-	if len(got) != 2 || got[0].header.Get("Authorization") != "Bearer first" || got[1].header.Get("Authorization") != "Bearer second" {
-		t.Errorf("sent %v", got)
+func TestPrintingAClientDoesNotShowTheKey(t *testing.T) {
+	server(t, http.StatusAccepted)
+	client := fromEnv(t)
+	logs := captureLogs(t)
+	slog.Info("client", "pointer", client, "value", *client)
+	printed := logs.String()
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {
+		printed += fmt.Sprintf(verb+verb, client, *client)
 	}
-}
-
-func TestKeyLookupClientSendsNothingWhenItCannot(t *testing.T) {
-	lookupError := errors.New("datastore unavailable")
-	found := func() (string, error) { return "test-key", nil }
-	for name, test := range map[string]struct {
-		unset  string
-		lookup func() (string, error)
-		logged string
-	}{
-		"failed lookup": {"", func() (string, error) { return "", lookupError }, "datastore unavailable"},
-		"no key":        {"", func() (string, error) { return " ", nil }, "no key"},
-		"no system":     {"SYSTEM", found, "SYSTEM"},
-		"no endpoint":   {"LOGANNE_ENDPOINT", found, "LOGANNE_ENDPOINT"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			requests := server(t, http.StatusAccepted)
-			if test.unset != "" {
-				t.Setenv(test.unset, "")
-			}
-			logs := captureLogs(t)
-			err := NewWithKeyLookup(test.lookup).Send(event)
-			if err == nil || !strings.Contains(logs.String(), test.logged) {
-				t.Errorf("gave %v, logged %s", err, logs)
-			}
-			if len(requests()) != 0 {
-				t.Error("something was sent")
-			}
-		})
+	// fmt doesn't call String or GoString on an unexported field
+	printed += fmt.Sprintf("%v %+v %#v", struct{ c Client }{*client}, struct{ c Client }{*client}, struct{ c Client }{*client})
+	if strings.Contains(printed, "test-key") {
+		t.Errorf("key was printed: %s", printed)
 	}
 }
