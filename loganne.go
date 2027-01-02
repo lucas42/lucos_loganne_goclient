@@ -47,6 +47,10 @@ type Client struct {
 	http     *http.Client
 }
 
+// String and GoString keep the key out of anything which prints a Client.
+func (Client) String() string   { return "loganne.Client" }
+func (Client) GoString() string { return "loganne.Client" }
+
 // NewFromEnv returns a client configured by the SYSTEM, LOGANNE_ENDPOINT and
 // KEY_LUCOS_LOGANNE environment variables.  It returns an error naming the
 // first of them which is missing or empty.

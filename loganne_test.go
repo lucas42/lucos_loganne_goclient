@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -192,5 +193,19 @@ func TestKeyIsNeverLoggedWhenItCannotBeSent(t *testing.T) {
 	}
 	if len(requests()) != 0 {
 		t.Error("something was sent")
+	}
+}
+
+func TestPrintingAClientDoesNotShowTheKey(t *testing.T) {
+	server(t, http.StatusAccepted)
+	client := fromEnv(t)
+	logs := captureLogs(t)
+	slog.Info("client", "pointer", client, "value", *client)
+	printed := logs.String()
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {
+		printed += fmt.Sprintf(verb+verb, client, *client)
+	}
+	if strings.Contains(printed, "test-key") {
+		t.Errorf("key was printed: %s", printed)
 	}
 }
