@@ -205,6 +205,8 @@ func TestPrintingAClientDoesNotShowTheKey(t *testing.T) {
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {
 		printed += fmt.Sprintf(verb+verb, client, *client)
 	}
+	// fmt doesn't call String or GoString on an unexported field
+	printed += fmt.Sprintf("%v %+v %#v", struct{ c Client }{*client}, struct{ c Client }{*client}, struct{ c Client }{*client})
 	if strings.Contains(printed, "test-key") {
 		t.Errorf("key was printed: %s", printed)
 	}

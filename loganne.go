@@ -43,7 +43,7 @@ type Event struct {
 type Client struct {
 	system   string
 	endpoint string
-	key      string
+	key      func() string // a function, so that printing can't reach the key
 	http     *http.Client
 }
 
@@ -60,10 +60,11 @@ func NewFromEnv() (*Client, error) {
 			return nil, fmt.Errorf("%s environment variable not set", name)
 		}
 	}
+	key := env("KEY_LUCOS_LOGANNE")
 	return &Client{
 		system:   env("SYSTEM"),
 		endpoint: env("LOGANNE_ENDPOINT"),
-		key:      env("KEY_LUCOS_LOGANNE"),
+		key:      func() string { return key },
 		http: &http.Client{
 			Timeout: 5 * time.Second,
 			// A redirect isn't followed, so the key only goes to the configured endpoint
@@ -125,7 +126,7 @@ func (c *Client) send(event Event) error {
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("User-Agent", c.system)
-	request.Header.Set("Authorization", "Bearer "+c.key)
+	request.Header.Set("Authorization", "Bearer "+c.key())
 	response, err := c.http.Do(request)
 	if err != nil {
 		return err
